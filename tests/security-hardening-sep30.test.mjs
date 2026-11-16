@@ -193,7 +193,7 @@ test("lead discovery briefs remain explicitly server-only", async () => {
 });
 
 
-test("only protected enrollment flows require Turnstile; public enquiries retain anti-spam", async () => {
+test("enrollment and hiring matches require Turnstile; other public enquiries retain anti-spam", async () => {
   const [leads, trainingAuth, contact, booking, hiring, trainingJoin] = await Promise.all([
     read("src/app/actions/leads.ts"),
     read("src/app/actions/training-auth.ts"),
@@ -203,12 +203,15 @@ test("only protected enrollment flows require Turnstile; public enquiries retain
     read("src/components/training-join-form.tsx"),
   ]);
 
-  // Public marketing and matching submissions must not demand tokens when no
-  // widget is mounted. Keep their existing honeypots and IP/email limits.
-  assert.doesNotMatch(leads, /verifyTurnstile\(/);
+  // Hiring forms now mount matching widgets after the November spam incident.
+  // Contact and booking keep their existing honeypots and IP/email limits.
+  for (const action of ["service_match", "industry_match", "role_brief"]) {
+    assert.ok(leads.includes(`verifyTurnstile(formData, "${action}")`));
+  }
+  assert.match(hiring, /TurnstileWidget/);
   assert.match(leads, /enforceEmailAndIpRateLimit\(/);
   assert.match(leads, /parsed\.data\.website/);
-  for (const form of [contact, booking, hiring]) {
+  for (const form of [contact, booking]) {
     assert.doesNotMatch(form, /TurnstileWidget|cf-turnstile-response/);
     assert.match(form, /name="website"/);
   }

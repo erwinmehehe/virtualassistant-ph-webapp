@@ -11,9 +11,10 @@ function publicAction(source, name) {
   return source.slice(start, next === -1 ? undefined : next);
 }
 
-test("public matching forms never show or load the Cloudflare Turnstile widget", async () => {
+test("public matching forms show matching challenges for their server actions", async () => {
   const source = await read("src/components/hiring-brief-form.tsx");
-  assert.doesNotMatch(source, /TurnstileWidget|cf-turnstile-response|challenges\.cloudflare\.com/);
+  assert.match(source, /<TurnstileWidget action="role_brief"/);
+  assert.match(source, /<TurnstileWidget action=\{props\.variant === "service" \? "service_match" : "industry_match"\}/);
   assert.match(source, /<Fields id=\{id\}/);
   assert.match(source, /name="website"/);
   assert.match(source, /Get your free virtual assistant match/);
@@ -34,7 +35,7 @@ test("contact and discovery booking avoid the Cloudflare widget but keep honeypo
   assert.match(booking, /submitDiscoveryBookingAction/);
 });
 
-test("public submissions do not require an invisible captcha token after widget removal", async () => {
+test("public submissions keep rate limits and honeypots with matching-form challenges", async () => {
   const source = await read("src/app/actions/leads.ts");
   const actions = [
     ["submitServiceMatchAction", "public_service_match"],
@@ -45,7 +46,11 @@ test("public submissions do not require an invisible captcha token after widget 
   ];
   for (const [name, rateKey] of actions) {
     const action = publicAction(source, name);
-    assert.doesNotMatch(action, /verifyTurnstile|cf-turnstile-response/, name + " must work without a token");
+    if (["submitContactAction", "submitDiscoveryBookingAction"].includes(name)) {
+      assert.doesNotMatch(action, /verifyTurnstile|cf-turnstile-response/, name + " has no widget");
+    } else {
+      assert.match(action, /verifyTurnstile\(formData, /, name + " must verify its challenge");
+    }
     assert.ok(action.includes('enforceEmailAndIpRateLimit("' + rateKey + '"'), name + " must retain rate limiting");
     assert.match(action, /parsed\.data\.website/, name + " must retain honeypot filtering");
   }

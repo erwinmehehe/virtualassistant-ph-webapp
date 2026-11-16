@@ -15,6 +15,8 @@ import { bookingManageUrl, cancelGoogleMeetDiscoveryMeeting, createBookingManage
 import { enforceEmailAndIpRateLimit } from "@/lib/rate-limit";
 import { uploadContentsMatch } from "@/lib/upload-file-signatures";
 import { shouldSilentlyDropContactSubmission } from "@/lib/contact-spam";
+import { isHiringSubmissionSpam } from "@/lib/hiring-spam";
+import { verifyTurnstile } from "@/lib/turnstile";
 import { createSignedCapability } from "@/lib/public-capability";
 import { ensurePendingRoleForLead, jobTitleForCategory, rateRangeFromBudget } from "@/lib/lead-role";
 import { isValidTimeZone } from "@/lib/timezone";
@@ -349,6 +351,8 @@ export async function submitServiceMatchAction(_previousState: ServiceMatchState
   if (parsed.data.website) return { status: "success", message: "Your request has been received." };
   try { await enforceEmailAndIpRateLimit("public_service_match", parsed.data.email, 4, 12, 60); }
   catch { return { status: "error", message: "Too many requests. Please try again later." }; }
+  if (isHiringSubmissionSpam(parsed.data)) return { status: "error", message: "Please describe the actual work you need help with." };
+  if (!(await verifyTurnstile(formData, "service_match"))) return { status: "error", message: "Please complete the security check and try again." };
   const timeZone = safeVisitorTimeZone(parsed.data.timezone);
 
   if (looksLikeVaApplication(parsed.data.message)) {
@@ -512,6 +516,8 @@ export async function submitIndustryMatchAction(_previousState: ServiceMatchStat
   if (parsed.data.website) return { status: "success", message: "Your request has been received." };
   try { await enforceEmailAndIpRateLimit("public_industry_match", parsed.data.email, 4, 12, 60); }
   catch { return { status: "error", message: "Too many requests. Please try again later." }; }
+  if (isHiringSubmissionSpam(parsed.data)) return { status: "error", message: "Please describe the actual work you need help with." };
+  if (!(await verifyTurnstile(formData, "industry_match"))) return { status: "error", message: "Please complete the security check and try again." };
   const timeZone = safeVisitorTimeZone(parsed.data.timezone);
 
   if (looksLikeVaApplication(parsed.data.message)) {
@@ -696,6 +702,8 @@ export async function submitRoleBriefAction(formData: FormData) {
   if (parsed.data.website) redirect(`${returnTo}?sent=1`);
   try { await enforceEmailAndIpRateLimit("public_role_brief", parsed.data.email, 4, 10, 60); }
   catch { redirect(`${returnTo}?error=${encodeURIComponent("Too many requests. Please try again later.")}`); }
+  if (isHiringSubmissionSpam(parsed.data)) redirect(`${returnTo}?error=${encodeURIComponent("Please describe the actual work you need help with.")}`);
+  if (!(await verifyTurnstile(formData, "role_brief"))) redirect(`${returnTo}?error=${encodeURIComponent("Please complete the security check and try again.")}`);
   const timeZone = safeVisitorTimeZone(parsed.data.timezone);
 
   if (looksLikeVaApplication(parsed.data.message, parsed.data.company)) {
